@@ -263,7 +263,15 @@ func (e *exporter) Close() error {
 ```
 
 `collector/multi.New(a, b)` sends every span to several collectors, and
-`collector.NoopCollector` discards them.
+`collector.NoopCollector` discards them. `collector/log.New(logger)` writes
+each span as a log record, which is handy to check an instrumentation
+without a tracing backend:
+
+```go
+tracer := tracing.NewTracer(
+	tracing.WithCollector(logcollector.New(logger, logcollector.WithLevel(record.Info))),
+)
+```
 
 ## Testing
 
@@ -295,6 +303,7 @@ assert.Equal(t, []record.Span{{ /* ... */ }}, c.Spans())
 | `tracing` | `Tracer`, `Span`, options and context helpers |
 | `record` | Data types: IDs, `SpanContext`, `TraceState`, `Attribute`, `Span`. Standard library only. |
 | `collector` | The `Collector` interface and `NoopCollector` |
+| `collector/log` | Writes the spans to a `log.Logger`, for development |
 | `collector/multi` | Fan-out to several collectors |
 | `sampler` | Sampling strategies |
 | `baggage` | W3C baggage |
