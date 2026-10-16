@@ -262,6 +262,31 @@ func (e *exporter) Close() error {
 }
 ```
 
+A backend that exports spans over the network only has to implement
+`batch.BatchCollector` and wrap it with `batch.WrapBatchCollector`, which
+does the buffering:
+
+```go
+type BatchCollector interface {
+	Collect(context.Context, []record.Span) error
+}
+
+c := batch.WrapBatchCollector(
+	exporter,
+	batch.WithPolicy(batch.Policy{MaxSpans: 256, FlushAfter: 2 * time.Second}),
+	batch.WithErrorHandler(func(err error) { logger.WithError(err).Error("export failed") }),
+)
+```
+
+`Collect` only appends the span to a bounded queue and never blocks. A single
+background goroutine exports a batch as soon as `MaxSpans` spans are queued,
+and every `FlushAfter` for the others. Each export is bounded by `Timeout`.
+When the backend is too slow and `MaxQueue` spans are waiting, new spans are
+dropped and `batch.ErrQueueFull` is reported to the error handler. `Close`
+exports what is left and returns the errors, then closes the
+`BatchCollector` if it implements `io.Closer`. `batch.DefaultPolicy` holds
+the defaults, used for the zero fields of a policy.
+
 `collector/multi.New(a, b)` sends every span to several collectors, and
 `collector.NoopCollector` discards them. `collector/log.New(logger)` writes
 each span as a log record, which is handy to check an instrumentation
@@ -303,6 +328,7 @@ assert.Equal(t, []record.Span{{ /* ... */ }}, c.Spans())
 | `tracing` | `Tracer`, `Span`, options and context helpers |
 | `record` | Data types: IDs, `SpanContext`, `TraceState`, `Attribute`, `Span`. Standard library only. |
 | `collector` | The `Collector` interface and `NoopCollector` |
+| `collector/batch` | Queues spans and exports them in batches to a `BatchCollector` |
 | `collector/log` | Writes the spans to a `log.Logger`, for development |
 | `collector/multi` | Fan-out to several collectors |
 | `sampler` | Sampling strategies |
