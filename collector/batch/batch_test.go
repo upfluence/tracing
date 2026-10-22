@@ -117,12 +117,14 @@ func TestPolicyWithDefaults(t *testing.T) {
 			name: "custom values are kept",
 			have: Policy{
 				MaxSpans:   10,
+				MaxBytes:   100,
 				MaxQueue:   20,
 				FlushAfter: time.Second,
 				Timeout:    time.Minute,
 			},
 			want: Policy{
 				MaxSpans:   10,
+				MaxBytes:   100,
 				MaxQueue:   20,
 				FlushAfter: time.Second,
 				Timeout:    time.Minute,
@@ -133,6 +135,7 @@ func TestPolicyWithDefaults(t *testing.T) {
 			have: Policy{MaxSpans: 4096},
 			want: Policy{
 				MaxSpans:   4096,
+				MaxBytes:   DefaultPolicy.MaxBytes,
 				MaxQueue:   4096,
 				FlushAfter: DefaultPolicy.FlushAfter,
 				Timeout:    DefaultPolicy.Timeout,
@@ -339,4 +342,94 @@ func TestConcurrentCollect(t *testing.T) {
 	}
 
 	assert.Equal(t, 800, total)
+}
+
+func sizeOfName(s record.Span) int { return len(s.Name) }
+
+func TestSizeLimitCutsBatches(t *testing.T) {
+	var (
+		f = newFake()
+		c = WrapBatchCollector(
+			f,
+			WithSizer(sizeOfName),
+			WithPolicy(Policy{
+				MaxSpans:   100,
+				MaxBytes:   5,
+				FlushAfter: time.Hour,
+			}),
+		)
+	)
+
+	// "toolong" is larger than MaxBytes and is exported alone.
+	collect(c, "aa", "bb", "cc", "toolong", "d")
+
+	require.NoError(t, c.Close())
+
+	assert.Equal(t, [][]string{{"aa", "bb"}, {"cc"}, {"toolong"}, {"d"}}, f.got())
+}
+
+func TestSizeLimitExportsWithoutWaiting(t *testing.T) {
+	var (
+		f = newFake()
+		c = WrapBatchCollector(
+			f,
+			WithSizer(sizeOfName),
+			WithPolicy(Policy{
+				MaxSpans:   100,
+				MaxBytes:   4,
+				FlushAfter: time.Hour,
+			}),
+		)
+	)
+
+	collect(c, "aa", "bb")
+
+	wait(t, f.calls)
+
+	assert.Equal(t, [][]string{{"aa", "bb"}}, f.got())
+	require.NoError(t, c.Close())
+}
+
+func TestSizeLimitIgnoredWithoutSizer(t *testing.T) {
+	var (
+		f = newFake()
+		c = WrapBatchCollector(
+			f,
+			WithPolicy(Policy{MaxSpans: 100, MaxBytes: 1, FlushAfter: time.Hour}),
+		)
+	)
+
+	collect(c, "aa", "bb", "cc")
+
+	require.NoError(t, c.Close())
+
+	assert.Equal(t, [][]string{{"aa", "bb", "cc"}}, f.got())
+}
+
+func TestFlushAfterIsTheAgeOfTheOldestSpan(t *testing.T) {
+	var (
+		f = newFake()
+		c = WrapBatchCollector(
+			f,
+			WithPolicy(Policy{MaxSpans: 100, FlushAfter: 100 * time.Millisecond}),
+		)
+	)
+
+	collect(c, "s1")
+
+	time.Sleep(60 * time.Millisecond)
+
+	collect(c, "s2")
+
+	wait(t, f.calls)
+
+	// s1 reached its age while s2 was queued: they leave together.
+	assert.Equal(t, [][]string{{"s1", "s2"}}, f.got())
+
+	collect(c, "s3")
+
+	wait(t, f.calls)
+
+	assert.Equal(t, [][]string{{"s1", "s2"}, {"s3"}}, f.got())
+	require.NoError(t, c.Close())
 }

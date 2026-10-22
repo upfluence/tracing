@@ -1,7 +1,8 @@
 // Package batch turns a collector receiving batches of spans into a
 // collector.Collector. Collect only appends the span to a bounded queue; a
 // background goroutine exports the queued spans, either when a full batch is
-// available or after a regular interval.
+// available, by number of spans or by payload size, or when the oldest queued
+// span has waited long enough.
 //
 // It is meant for backends that export spans over the network, so they do
 // not have to handle buffering, timeouts and shutdown themselves.
@@ -42,13 +43,21 @@ type Policy struct {
 	// exported as soon as this many spans are queued.
 	MaxSpans int
 
+	// MaxBytes is the maximum payload size of a batch, as estimated by the
+	// function given to WithSizer. A batch is exported as soon as this many
+	// bytes are queued, and a span is never added to a batch that it would
+	// make exceed it, unless it is larger than MaxBytes on its own, in which
+	// case it is exported alone. It is ignored without a sizer.
+	MaxBytes int
+
 	// MaxQueue is the maximum number of queued spans. Spans collected while
 	// the queue is full are dropped. It is at least MaxSpans.
 	MaxQueue int
 
-	// FlushAfter is the interval at which the queued spans are exported even
-	// if there are fewer than MaxSpans of them. A span waits at most this
-	// long before being exported, unless the export is slower.
+	// FlushAfter is the maximum age of the oldest queued span: once it has
+	// waited this long, the queued spans are exported even if the batch is
+	// not full. A span waits at most this long before its export starts,
+	// unless a previous export is slower.
 	FlushAfter time.Duration
 
 	// Timeout bounds each call to the BatchCollector.
@@ -58,6 +67,7 @@ type Policy struct {
 // DefaultPolicy is the policy used for the zero fields of a Policy.
 var DefaultPolicy = Policy{
 	MaxSpans:   512,
+	MaxBytes:   4 * 1024 * 1024,
 	MaxQueue:   2048,
 	FlushAfter: 5 * time.Second,
 	Timeout:    30 * time.Second,
@@ -66,6 +76,10 @@ var DefaultPolicy = Policy{
 func (p Policy) withDefaults() Policy {
 	if p.MaxSpans <= 0 {
 		p.MaxSpans = DefaultPolicy.MaxSpans
+	}
+
+	if p.MaxBytes <= 0 {
+		p.MaxBytes = DefaultPolicy.MaxBytes
 	}
 
 	if p.MaxQueue <= 0 {
@@ -87,15 +101,23 @@ func (p Policy) withDefaults() Policy {
 	return p
 }
 
+type entry struct {
+	span record.Span
+	size int
+	at   time.Time
+}
+
 type batcher struct {
 	bc      BatchCollector
 	policy  Policy
+	sizer   func(record.Span) int
 	onError func(error)
 
-	mu      sync.Mutex
-	queue   []record.Span
-	dropped int
-	closed  bool
+	mu          sync.Mutex
+	queue       []entry
+	queuedBytes int
+	dropped     int
+	closed      bool
 
 	wake chan struct{}
 	stop chan struct{}
@@ -112,6 +134,13 @@ type Option func(*batcher)
 // DefaultPolicy.
 func WithPolicy(p Policy) Option {
 	return func(b *batcher) { b.policy = p }
+}
+
+// WithSizer sets the function estimating the payload size of a span, which
+// enables Policy.MaxBytes. The estimate should not be lower than the actual
+// size. Default is no size limit.
+func WithSizer(fn func(record.Span) int) Option {
+	return func(b *batcher) { b.sizer = fn }
 }
 
 // WithErrorHandler sets the function called with the errors of the
@@ -153,6 +182,12 @@ func WrapBatchCollector(bc BatchCollector, opts ...Option) collector.Collector {
 // Collect queues the span, or drops it if the queue is full. It never
 // blocks.
 func (b *batcher) Collect(s record.Span) {
+	e := entry{span: s, at: time.Now()}
+
+	if b.sizer != nil {
+		e.size = b.sizer(s)
+	}
+
 	b.mu.Lock()
 
 	if b.closed {
@@ -169,18 +204,28 @@ func (b *batcher) Collect(s record.Span) {
 		return
 	}
 
-	b.queue = append(b.queue, s)
+	first := len(b.queue) == 0
 
-	full := len(b.queue) >= b.policy.MaxSpans
+	b.queue = append(b.queue, e)
+	b.queuedBytes += e.size
+
+	wake := first || b.full()
 
 	b.mu.Unlock()
 
-	if full {
+	if wake {
 		select {
 		case b.wake <- struct{}{}:
 		default:
 		}
 	}
+}
+
+// full reports whether a batch can be cut regardless of the age of the
+// spans. b.mu must be held.
+func (b *batcher) full() bool {
+	return len(b.queue) >= b.policy.MaxSpans ||
+		(b.sizer != nil && b.queuedBytes >= b.policy.MaxBytes)
 }
 
 func (b *batcher) Close() error {
@@ -215,23 +260,39 @@ func (b *batcher) close() error {
 func (b *batcher) run() {
 	defer close(b.done)
 
-	ticker := time.NewTicker(b.policy.FlushAfter)
+	timer := time.NewTimer(b.policy.FlushAfter)
 
-	defer ticker.Stop()
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-b.stop:
 			return
 		case <-b.wake:
-			b.flush(false)
-		case <-ticker.C:
-			b.flush(true)
+		case <-timer.C:
 		}
+
+		b.flush(false)
+
+		timer.Reset(b.nextWait())
 	}
 }
 
-// flush exports the queued batches, only the full ones unless all is set.
+// nextWait returns how long until the oldest queued span reaches
+// FlushAfter, FlushAfter if the queue is empty.
+func (b *batcher) nextWait() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if len(b.queue) == 0 {
+		return b.policy.FlushAfter
+	}
+
+	return max(b.policy.FlushAfter-time.Since(b.queue[0].at), time.Millisecond)
+}
+
+// flush exports the batches that are ready: the full ones and the ones
+// holding a span older than FlushAfter, or all of them if all is set.
 func (b *batcher) flush(all bool) {
 	for batch := b.take(all); batch != nil; batch = b.take(all) {
 		if err := b.export(batch); err != nil {
@@ -244,21 +305,46 @@ func (b *batcher) flush(all bool) {
 	}
 }
 
-// take removes up to MaxSpans spans from the queue. It returns nil if the
-// queue is empty, or if it does not hold a full batch and all is not set.
+// take removes a batch from the queue, at most MaxSpans spans and, with a
+// sizer, MaxBytes bytes unless the first span alone is larger. It returns nil
+// if the queue is empty, or if the batch is not ready: it is not full, its
+// oldest span is younger than FlushAfter and all is not set.
 func (b *batcher) take(all bool) []record.Span {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	n := min(len(b.queue), b.policy.MaxSpans)
-
-	if n == 0 || (!all && n < b.policy.MaxSpans) {
+	if len(b.queue) == 0 {
 		return nil
 	}
 
-	batch := slices.Clone(b.queue[:n])
+	if !all && !b.full() &&
+		time.Since(b.queue[0].at) < b.policy.FlushAfter {
+		return nil
+	}
+
+	var (
+		n     int
+		bytes int
+	)
+
+	for n < len(b.queue) && n < b.policy.MaxSpans {
+		if b.sizer != nil && n > 0 &&
+			bytes+b.queue[n].size > b.policy.MaxBytes {
+			break
+		}
+
+		bytes += b.queue[n].size
+		n++
+	}
+
+	batch := make([]record.Span, n)
+
+	for i := range n {
+		batch[i] = b.queue[i].span
+	}
 
 	b.queue = slices.Delete(b.queue, 0, n)
+	b.queuedBytes -= bytes
 
 	return batch
 }

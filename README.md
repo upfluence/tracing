@@ -280,7 +280,10 @@ c := batch.WrapBatchCollector(
 
 `Collect` only appends the span to a bounded queue and never blocks. A single
 background goroutine exports a batch as soon as `MaxSpans` spans are queued,
-and every `FlushAfter` for the others. Each export is bounded by `Timeout`.
+or, when a size estimator is given with `batch.WithSizer`, as soon as
+`MaxBytes` bytes are queued (a span larger than `MaxBytes` is exported
+alone). A partial batch is exported once its oldest span has waited
+`FlushAfter`. Each export is bounded by `Timeout`.
 When the backend is too slow and `MaxQueue` spans are waiting, new spans are
 dropped and `batch.ErrQueueFull` is reported to the error handler. `Close`
 exports what is left and returns the errors, then closes the
