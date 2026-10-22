@@ -20,8 +20,8 @@ const (
 
 type propagator struct{}
 
-// New returns the W3C Trace Context propagator.
-func New() propagation.Propagator { return propagator{} }
+// NewPropagator returns the W3C Trace Context propagator.
+func NewPropagator() propagation.Propagator { return propagator{} }
 
 func (propagator) Inject(ctx context.Context, c propagation.Carrier) {
 	sc := tracing.SpanContextFromContext(ctx)

@@ -25,11 +25,11 @@ func (cc *closeCollector) Close() error {
 	return cc.err
 }
 
-func TestNew(t *testing.T) {
+func TestNewCollector(t *testing.T) {
 	c := tracingtest.NewCollector()
 
-	assert.Equal(t, collector.NoopCollector, New())
-	assert.Same(t, c, New(c))
+	assert.Equal(t, collector.NoopCollector, NewCollector())
+	assert.Same(t, c, NewCollector(c))
 }
 
 func TestCollect(t *testing.T) {
@@ -39,7 +39,7 @@ func TestCollect(t *testing.T) {
 		span = record.Span{Name: "foo"}
 	)
 
-	New(a, b).Collect(span)
+	NewCollector(a, b).Collect(span)
 
 	assert.Equal(t, []record.Span{span}, a.Spans())
 	assert.Equal(t, []record.Span{span}, b.Spans())
@@ -78,7 +78,7 @@ func TestClose(t *testing.T) {
 				)
 			}
 
-			err := New(cs...).Close()
+			err := NewCollector(cs...).Close()
 
 			if len(tt.wantErrs) == 0 {
 				require.NoError(t, err)

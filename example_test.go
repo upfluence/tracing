@@ -87,13 +87,13 @@ func Example_propagation() {
 	var (
 		tracer, _ = newExampleTracer()
 
-		p = propagation.Composite(tracecontext.New(), pbaggage.New())
+		p = propagation.Composite(tracecontext.NewPropagator(), pbaggage.NewPropagator())
 
 		carrier = propagation.MapCarrier{}
 	)
 
 	// Client side: inject the span context and the baggage in the request.
-	b, _ := baggage.New(baggage.Member{Key: "tenant", Value: "acme"})
+	b, _ := baggage.NewBaggage(baggage.Member{Key: "tenant", Value: "acme"})
 
 	ctx, span := tracer.Start(
 		baggage.ContextWith(context.Background(), b),

@@ -27,7 +27,7 @@ func TestMapCarrier(t *testing.T) {
 
 func TestComposite(t *testing.T) {
 	var (
-		p = propagation.Composite(tracecontext.New(), pbaggage.New())
+		p = propagation.Composite(tracecontext.NewPropagator(), pbaggage.NewPropagator())
 
 		sc = record.SpanContext{
 			TraceID:    record.TraceID{15: 1},
@@ -39,7 +39,7 @@ func TestComposite(t *testing.T) {
 		carrier = propagation.MapCarrier{}
 	)
 
-	b, err := baggage.New(baggage.Member{Key: "k", Value: "v"})
+	b, err := baggage.NewBaggage(baggage.Member{Key: "k", Value: "v"})
 
 	require.NoError(t, err)
 
@@ -65,7 +65,7 @@ func TestComposite(t *testing.T) {
 func TestCompositeSingle(t *testing.T) {
 	assert.Equal(
 		t,
-		tracecontext.New(),
-		propagation.Composite(tracecontext.New()),
+		tracecontext.NewPropagator(),
+		propagation.Composite(tracecontext.NewPropagator()),
 	)
 }

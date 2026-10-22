@@ -11,9 +11,9 @@ import (
 
 type multiCollector []collector.Collector
 
-// New returns a collector forwarding every span to all the given collectors,
+// NewCollector returns a collector forwarding every span to all the given collectors,
 // in order. Closing it closes all of them.
-func New(cs ...collector.Collector) collector.Collector {
+func NewCollector(cs ...collector.Collector) collector.Collector {
 	switch len(cs) {
 	case 0:
 		return collector.NoopCollector

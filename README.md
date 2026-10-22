@@ -124,7 +124,7 @@ Dropped spans still carry a span context so propagation works.
 ## Propagation
 
 ```go
-var p = propagation.Composite(tracecontext.New(), baggage.New())
+var p = propagation.Composite(tracecontext.NewPropagator(), baggage.NewPropagator())
 ```
 
 (`tracecontext` is `propagation/tracecontext`, `baggage` is
@@ -192,7 +192,7 @@ specification. Unlike `TraceState`, which is reserved to tracing vendors,
 baggage is meant to be read and written by applications.
 
 ```go
-b, err := baggage.New(baggage.Member{Key: "tenant", Value: "acme"})
+b, err := baggage.NewBaggage(baggage.Member{Key: "tenant", Value: "acme"})
 
 ctx = baggage.ContextWith(ctx, b)
 
@@ -211,7 +211,7 @@ logger, as the fields `tracing.trace_id` and `tracing.span_id`.
 logger := log.NewLogger(
 	log.WithSink(sink),
 	log.WithContextExtractor(
-		logextractor.New(logextractor.WithBaggageKeys("tenant")), // tracing.baggage.tenant
+		logextractor.NewExtractor(logextractor.WithBaggageKeys("tenant")), // tracing.baggage.tenant
 	),
 )
 
@@ -290,14 +290,14 @@ exports what is left and returns the errors, then closes the
 `BatchCollector` if it implements `io.Closer`. `batch.DefaultPolicy` holds
 the defaults, used for the zero fields of a policy.
 
-`collector/multi.New(a, b)` sends every span to several collectors, and
-`collector.NoopCollector` discards them. `collector/log.New(logger)` writes
+`collector/multi.NewCollector(a, b)` sends every span to several collectors, and
+`collector.NoopCollector` discards them. `collector/log.NewCollector(logger)` writes
 each span as a log record, which is handy to check an instrumentation
 without a tracing backend:
 
 ```go
 tracer := tracing.NewTracer(
-	tracing.WithCollector(logcollector.New(logger, logcollector.WithLevel(record.Info))),
+	tracing.WithCollector(logcollector.NewCollector(logger, logcollector.WithLevel(record.Info))),
 )
 ```
 

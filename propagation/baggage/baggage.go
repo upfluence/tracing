@@ -12,8 +12,8 @@ const header = "baggage"
 
 type propagator struct{}
 
-// New returns the W3C Baggage propagator.
-func New() propagation.Propagator { return propagator{} }
+// NewPropagator returns the W3C Baggage propagator.
+func NewPropagator() propagation.Propagator { return propagator{} }
 
 func (propagator) Inject(ctx context.Context, c propagation.Carrier) {
 	if b := baggage.FromContext(ctx); b.Len() > 0 {

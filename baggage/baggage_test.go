@@ -133,7 +133,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestString(t *testing.T) {
-	b, err := New(
+	b, err := NewBaggage(
 		Member{Key: "k1", Value: "hello world,é%"},
 		Member{
 			Key:   "k2",
@@ -219,7 +219,7 @@ func TestNewAndSet(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := New(tt.have...)
+			got, err := NewBaggage(tt.have...)
 
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.want, got.Members())
@@ -228,7 +228,7 @@ func TestNewAndSet(t *testing.T) {
 }
 
 func TestImmutability(t *testing.T) {
-	b1, err := New(Member{
+	b1, err := NewBaggage(Member{
 		Key:        "a",
 		Value:      "1",
 		Properties: []Property{{Key: "p"}},
@@ -263,7 +263,7 @@ func TestImmutability(t *testing.T) {
 }
 
 func TestContext(t *testing.T) {
-	b, err := New(Member{Key: "a", Value: "1"})
+	b, err := NewBaggage(Member{Key: "a", Value: "1"})
 
 	require.NoError(t, err)
 

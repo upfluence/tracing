@@ -4,7 +4,7 @@
 //
 //	logger := log.NewLogger(
 //		log.WithSink(sink),
-//		log.WithContextExtractor(logextractor.New()),
+//		log.WithContextExtractor(logextractor.NewExtractor()),
 //	)
 //
 //	logger.WithContext(ctx).Info("order fetched")
@@ -47,10 +47,10 @@ func WithBaggageKeys(keys ...string) Option {
 	return func(e *extractor) { e.baggageKeys = append(e.baggageKeys, keys...) }
 }
 
-// New returns a log.ContextExtractor adding the fields tracing.trace_id and tracing.span_id
+// NewExtractor returns a log.ContextExtractor adding the fields tracing.trace_id and tracing.span_id
 // of the span carried by the context, nothing if there is none. The fields
 // are added whatever the level of the record.
-func New(opts ...Option) log.ContextExtractor {
+func NewExtractor(opts ...Option) log.ContextExtractor {
 	var e extractor
 
 	for _, opt := range opts {

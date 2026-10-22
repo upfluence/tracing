@@ -70,9 +70,9 @@ type Baggage struct {
 	members []Member
 }
 
-// New returns a baggage made of the members. When a key is repeated the
+// NewBaggage returns a baggage made of the members. When a key is repeated the
 // last member wins.
-func New(ms ...Member) (Baggage, error) {
+func NewBaggage(ms ...Member) (Baggage, error) {
 	var b Baggage
 
 	for _, m := range ms {

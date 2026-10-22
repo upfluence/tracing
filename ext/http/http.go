@@ -42,7 +42,7 @@ type Option func(*config)
 
 func newConfig(opts []Option) config {
 	var cfg = config{
-		propagator: propagation.Composite(tracecontext.New(), baggage.New()),
+		propagator: propagation.Composite(tracecontext.NewPropagator(), baggage.NewPropagator()),
 	}
 
 	for _, opt := range opts {

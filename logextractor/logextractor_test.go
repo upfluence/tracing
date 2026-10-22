@@ -38,7 +38,7 @@ func buildContext(t *testing.T, withSpan bool, ms ...baggage.Member) context.Con
 		ctx = tracing.ContextWithRemoteSpanContext(ctx, spanContext)
 	}
 
-	b, err := baggage.New(ms...)
+	b, err := baggage.NewBaggage(ms...)
 
 	require.NoError(t, err)
 
@@ -92,7 +92,7 @@ func TestExtract(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := New(tt.haveOpts...).Extract(
+			got := NewExtractor(tt.haveOpts...).Extract(
 				buildContext(t, tt.haveSpan, tt.haveMembers...),
 				logrecord.Info,
 			)
@@ -118,7 +118,7 @@ func TestLogger(t *testing.T) {
 
 		l = log.NewLogger(
 			log.WithSink(s),
-			log.WithContextExtractor(New()),
+			log.WithContextExtractor(NewExtractor()),
 		)
 	)
 

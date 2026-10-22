@@ -169,7 +169,7 @@ func TestExtract(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := New().Extract(context.Background(), tt.have)
+			ctx := NewPropagator().Extract(context.Background(), tt.have)
 
 			want := tt.want
 			want.Remote = want.IsValid()
@@ -220,7 +220,7 @@ func TestInject(t *testing.T) {
 				)
 			)
 
-			New().Inject(ctx, carrier)
+			NewPropagator().Inject(ctx, carrier)
 
 			assert.Equal(t, tt.want, carrier)
 		})

@@ -12,7 +12,7 @@ import (
 )
 
 func TestInject(t *testing.T) {
-	b, err := baggage.New(
+	b, err := baggage.NewBaggage(
 		baggage.Member{Key: "k1", Value: "a b"},
 		baggage.Member{Key: "k2", Value: "v"},
 	)
@@ -37,7 +37,7 @@ func TestInject(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			carrier := propagation.MapCarrier{}
 
-			New().Inject(baggage.ContextWith(context.Background(), tt.have), carrier)
+			NewPropagator().Inject(baggage.ContextWith(context.Background(), tt.have), carrier)
 
 			assert.Equal(t, tt.want, carrier)
 		})
@@ -46,7 +46,7 @@ func TestInject(t *testing.T) {
 
 func TestExtract(t *testing.T) {
 	var (
-		existing, _ = baggage.New(baggage.Member{Key: "old", Value: "1"})
+		existing, _ = baggage.NewBaggage(baggage.Member{Key: "old", Value: "1"})
 		extracted   = mustBaggage(t, baggage.Member{Key: "k", Value: "a b"})
 	)
 
@@ -72,7 +72,7 @@ func TestExtract(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := New().Extract(
+			ctx := NewPropagator().Extract(
 				baggage.ContextWith(context.Background(), existing),
 				tt.have,
 			)
@@ -85,7 +85,7 @@ func TestExtract(t *testing.T) {
 func mustBaggage(t *testing.T, ms ...baggage.Member) baggage.Baggage {
 	t.Helper()
 
-	b, err := baggage.New(ms...)
+	b, err := baggage.NewBaggage(ms...)
 
 	require.NoError(t, err)
 

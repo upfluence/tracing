@@ -163,7 +163,7 @@ func TestTransportInjection(t *testing.T) {
 		got *http.Request
 	)
 
-	b, err := baggage.New(baggage.Member{Key: "tenant", Value: "acme"})
+	b, err := baggage.NewBaggage(baggage.Member{Key: "tenant", Value: "acme"})
 
 	require.NoError(t, err)
 

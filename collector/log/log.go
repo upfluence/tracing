@@ -48,10 +48,10 @@ func WithLevel(lvl logrecord.Level) Option {
 	return func(c *logCollector) { c.level = lvl }
 }
 
-// New returns a collector logging each span with the logger. The sink of the
+// NewCollector returns a collector logging each span with the logger. The sink of the
 // logger must not block, as Collect is called when the span ends. Closing
 // the collector does not close the logger.
-func New(l log.Logger, opts ...Option) collector.Collector {
+func NewCollector(l log.Logger, opts ...Option) collector.Collector {
 	var c = logCollector{logger: l, level: logrecord.Debug}
 
 	for _, opt := range opts {

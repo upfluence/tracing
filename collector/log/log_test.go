@@ -137,7 +137,7 @@ func TestCollect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var s = &captureSink{}
 
-			c := New(log.NewLogger(log.WithSink(s)), tt.haveOpts...)
+			c := NewCollector(log.NewLogger(log.WithSink(s)), tt.haveOpts...)
 
 			c.Collect(tt.haveSpan)
 
