@@ -82,8 +82,14 @@ func TestCollectorConcurrentCollect(t *testing.T) {
 		wg sync.WaitGroup
 	)
 
+	wg.Add(100)
+
 	for range 100 {
-		wg.Go(func() { c.Collect(record.Span{Name: "foo"}) })
+		go func() {
+			defer wg.Done()
+
+			c.Collect(record.Span{Name: "foo"})
+		}()
 	}
 
 	wg.Wait()
