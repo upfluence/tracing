@@ -44,11 +44,19 @@ type tracer struct {
 	attrs []record.Attribute
 }
 
+// DefaultSampler is the sampler of the tracers created without WithSampler:
+// the spans follow the decision of their parent, and only the entry points,
+// the server and consumer spans, start a trace. The other root spans, e.g.
+// the calls of a background goroutine, are not recorded, and neither are
+// their children nor the services they call. A background job worth tracing
+// starts each iteration as a consumer span.
+var DefaultSampler = sampler.ParentBased(sampler.EntryPoint(sampler.AlwaysOn))
+
 // NewTracer creates a tracer. If no collector is given the NoopTracer is
 // returned.
 func NewTracer(opts ...TracerOption) Tracer {
 	var cfg = config{
-		sampler: sampler.ParentBased(sampler.AlwaysOn),
+		sampler: DefaultSampler,
 		idGen:   randomIDGenerator{},
 		clock:   systemClock{},
 	}

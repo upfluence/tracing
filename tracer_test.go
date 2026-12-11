@@ -41,6 +41,9 @@ func newTestTracer(
 				WithCollector(c),
 				WithClock(clk),
 				WithIDGenerator(tracingtest.NewIDGenerator()),
+				// Records every root span, DefaultSampler is covered by
+				// TestDefaultSampler.
+				WithSampler(sampler.ParentBased(sampler.AlwaysOn)),
 				WithResource(resource...),
 			},
 			opts...,
@@ -371,6 +374,74 @@ func TestStartSamplingDecisions(t *testing.T) {
 			}
 
 			assert.Equal(t, tt.wantSpans, c.Spans())
+		})
+	}
+}
+
+func TestDefaultSampler(t *testing.T) {
+	var bg = context.Background()
+
+	for _, tt := range []struct {
+		name          string
+		haveParent    record.SpanContext
+		haveOpts      []SpanOption
+		wantRecording bool
+		wantSampled   bool
+	}{
+		{
+			name:          "server root",
+			haveOpts:      []SpanOption{WithKind(record.KindServer)},
+			wantRecording: true,
+			wantSampled:   true,
+		},
+		{
+			name:          "consumer root",
+			haveOpts:      []SpanOption{WithKind(record.KindConsumer)},
+			wantRecording: true,
+			wantSampled:   true,
+		},
+		{
+			name:     "client root",
+			haveOpts: []SpanOption{WithKind(record.KindClient)},
+		},
+		{
+			name: "internal root",
+		},
+		{
+			name:          "client span with a sampled remote parent",
+			haveParent:    sampledContext(10, 11),
+			haveOpts:      []SpanOption{WithKind(record.KindClient)},
+			wantRecording: true,
+			wantSampled:   true,
+		},
+		{
+			name: "server span with a remote parent not sampled",
+			haveParent: record.SpanContext{
+				TraceID: tracingtest.TraceID(10),
+				SpanID:  tracingtest.SpanID(11),
+			},
+			haveOpts: []SpanOption{WithKind(record.KindServer)},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tr, c, _ := newTestTracer(WithSampler(DefaultSampler))
+
+			ctx := bg
+
+			if tt.haveParent.IsValid() {
+				ctx = ContextWithRemoteSpanContext(ctx, tt.haveParent)
+			}
+
+			ctx, s := tr.Start(ctx, "foo", tt.haveOpts...)
+			_, child := tr.Start(ctx, "child")
+
+			child.End()
+			s.End()
+
+			assert.Equal(t, tt.wantRecording, s.IsRecording())
+			assert.Equal(t, tt.wantSampled, s.Context().IsSampled())
+			assert.Equal(t, tt.wantRecording, child.IsRecording())
+			assert.Len(t, c.Spans(), map[bool]int{true: 2, false: 0}[tt.wantRecording])
 		})
 	}
 }

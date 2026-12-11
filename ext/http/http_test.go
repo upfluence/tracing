@@ -9,6 +9,7 @@ import (
 
 	"github.com/upfluence/tracing"
 	"github.com/upfluence/tracing/record"
+	"github.com/upfluence/tracing/sampler"
 	"github.com/upfluence/tracing/tracingtest"
 )
 
@@ -29,6 +30,7 @@ func newTestTracer() (tracing.Tracer, *tracingtest.Collector) {
 		tracing.WithCollector(c),
 		tracing.WithClock(tracingtest.NewClock(t0)),
 		tracing.WithIDGenerator(tracingtest.NewIDGenerator()),
+		tracing.WithSampler(sampler.ParentBased(sampler.AlwaysOn)),
 	), c
 }
 

@@ -12,7 +12,7 @@ backends implement in their own repositories. Like [`stats`](../stats) and
   span kinds and status codes, so exporting to OTLP, Tempo or Jaeger is a thin
   mapping
 - **Pluggable backends**: implement a single `Collect(record.Span)` method
-- **Sampling**: always on/off, trace-ID ratio, parent based
+- **Sampling**: always on/off, trace-ID ratio, parent based, entry points only
 - **Propagation**: W3C `traceparent`, `tracestate` and `baggage`
 - **Cheap when off**: no collector or an unsampled span costs no attribute
   allocation, and propagation keeps working
@@ -71,7 +71,7 @@ children of `span`.
 | Option | Description |
 |---|---|
 | `WithCollector(c)` | Receives the finished spans. Without it `NewTracer` returns `NoopTracer`. |
-| `WithSampler(s)` | Default is `ParentBased(AlwaysOn)`. |
+| `WithSampler(s)` | Default is `DefaultSampler`, `ParentBased(EntryPoint(AlwaysOn))`, see [Sampling](#sampling). |
 | `WithResource(attrs...)` | Describes the producer, e.g. `service.name`. Set as `Span.Resource`. |
 | `WithIDGenerator(g)` | Default is random. |
 | `WithClock(c)` | Default is `time.Now`. |
@@ -108,7 +108,19 @@ representation.
 ## Sampling
 
 ```go
-tracing.WithSampler(sampler.ParentBased(sampler.Ratio(0.1)))
+tracing.WithSampler(sampler.ParentBased(sampler.EntryPoint(sampler.Ratio(0.1))))
+```
+
+By default only the entry points of a service start a trace: the root spans
+of kind server or consumer, i.e. the incoming requests and the processing of
+messages or queued work. The other root spans, e.g. the calls made by a
+background goroutine, are not recorded, and neither are their children nor the
+services they call, which receive an unsampled trace context. Give a
+background job a trace by starting each iteration as a consumer span, as
+OpenTelemetry does for the processing of messages:
+
+```go
+ctx, span := tracer.Start(ctx, "crm.forwarder.flush", tracing.WithKind(record.KindConsumer))
 ```
 
 | Sampler | Description |
@@ -116,6 +128,7 @@ tracing.WithSampler(sampler.ParentBased(sampler.Ratio(0.1)))
 | `sampler.AlwaysOn`, `sampler.AlwaysOff` | |
 | `sampler.Ratio(f)` | Samples a fraction of the traces, decided only by the trace ID so every service takes the same decision. Ignores the parent. |
 | `sampler.ParentBased(root, opts...)` | Follows the parent decision, delegates to `root` for root spans. Each of the four parent cases can be overridden. |
+| `sampler.EntryPoint(s, opts...)` | Drops the root spans that are not entry points, i.e. not of the kinds given by `WithEntryPointKinds` (server and consumer by default). Delegates to `s` for the others. |
 
 A sampler returns one of three decisions: `Drop`, `RecordOnly` (recorded, but
 the sampled flag is not set for downstream services) or `RecordAndSample`.

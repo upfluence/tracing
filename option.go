@@ -26,7 +26,7 @@ func WithCollector(c collector.Collector) TracerOption {
 }
 
 // WithSampler sets the sampler deciding whether a span is recorded. Default
-// is ParentBased(AlwaysOn).
+// is DefaultSampler.
 func WithSampler(s sampler.Sampler) TracerOption {
 	return func(cfg *config) { cfg.sampler = s }
 }

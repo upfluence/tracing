@@ -24,6 +24,9 @@ func newExampleTracer() (tracing.Tracer, *tracingtest.Collector) {
 		tracing.WithCollector(c),
 		tracing.WithResource(record.String("service.name", "ecommerce-server")),
 		tracing.WithIDGenerator(tracingtest.NewIDGenerator()),
+		// Records every root span, see Example_entryPoint for the default
+		// sampler.
+		tracing.WithSampler(sampler.ParentBased(sampler.AlwaysOn)),
 		tracing.WithClock(
 			tracingtest.NewClock(time.Date(2026, time.October, 16, 12, 0, 0, 0, time.UTC)),
 		),
@@ -128,10 +131,51 @@ func Example_propagation() {
 }
 
 func Example_sampling() {
-	// Sample 10% of the traces and follow the decision of the caller when
-	// there is one.
+	// Start a trace for 10% of the entry points and follow the decision of
+	// the caller when there is one.
 	_ = tracing.NewTracer(
 		tracing.WithCollector(collector.NoopCollector),
-		tracing.WithSampler(sampler.ParentBased(sampler.Ratio(0.1))),
+		tracing.WithSampler(
+			sampler.ParentBased(sampler.EntryPoint(sampler.Ratio(0.1))),
+		),
 	)
+}
+
+func Example_entryPoint() {
+	var (
+		bg = context.Background()
+		c  = tracingtest.NewCollector()
+
+		tracer = tracing.NewTracer(
+			tracing.WithCollector(c),
+			tracing.WithIDGenerator(tracingtest.NewIDGenerator()),
+		)
+	)
+
+	// A call made by a background goroutine starts no trace: it is not
+	// recorded, and neither are its children nor the services it calls.
+	ctx, call := tracer.Start(bg, "refresh", tracing.WithKind(record.KindClient))
+
+	_, child := tracer.Start(ctx, "decode")
+
+	child.End()
+	call.End()
+
+	// The iterations of a background job worth tracing are consumer spans,
+	// as the processing of messages is.
+	_, job := tracer.Start(bg, "flush", tracing.WithKind(record.KindConsumer))
+
+	job.End()
+
+	_, req := tracer.Start(bg, "GET /orders", tracing.WithKind(record.KindServer))
+
+	req.End()
+
+	for _, s := range c.Spans() {
+		fmt.Println(s.Name, s.Kind)
+	}
+
+	// Output:
+	// flush consumer
+	// GET /orders server
 }
