@@ -138,7 +138,8 @@ Dropped spans still carry a span context so propagation works.
 ## Metrics
 
 The metrics are recorded in a `upfluence/stats` scope by wrapping the sampler
-and the collector given to the tracer:
+and the collector given to the tracer, and with the `WithScope` option of the
+batch collectors:
 
 ```go
 tracer := tracing.NewTracer(
@@ -151,10 +152,22 @@ tracer := tracing.NewTracer(
 |---|---|---|
 | `tracing_sampling_decisions_total{decision,parent,kind}` | `sampler/stats` | Spans started, dropped ones included. `decision` is `drop`, `record_only` or `record_and_sample`, `parent` is `none`, `local` or `remote`. |
 | `tracing_spans_collected_total` | `collector/stats` | Finished spans handed to the collector. |
+| `tracing_batch_exported_spans_total{collector}` | `collector/batch` | Spans exported without an error. |
+| `tracing_batch_dropped_spans_total{collector,reason}` | `collector/batch` | Spans lost. `reason` is `queue_full`, `export_failed` or `closed`, for the spans collected after `Close`. |
+| `tracing_batch_queued_spans{collector}` | `collector/batch` | Spans waiting to be exported. |
+| `tracing_batch_export_total{collector,status}` | `collector/batch` | Calls to the `BatchCollector`. `status` is `success` or `failed`. |
+| `tracing_batch_export_duration_seconds{collector}` | `collector/batch` | Duration of these calls. |
 
 To get the sampling rate of the traces started by a service, only look at the
 `server` and `consumer` spans whose `parent` is `none`: the default sampler
 drops the other root spans.
+
+The metrics are registered in the root scope of the given scope, without its
+namespace and tags, so that they have the same names in every application.
+
+The `collector` label is set by `batch.WithName`, `default` otherwise. Give each
+batch collector of an application its own name, or they overwrite the
+`tracing_batch_queued_spans` of each other.
 
 ## Propagation
 

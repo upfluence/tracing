@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/upfluence/stats"
+
 	"github.com/upfluence/tracing/collector"
 	"github.com/upfluence/tracing/record"
 )
@@ -112,6 +114,9 @@ type batcher struct {
 	policy  Policy
 	sizer   func(record.Span) int
 	onError func(error)
+	scope   stats.Scope
+	name    string
+	metrics queueMetrics
 
 	mu          sync.Mutex
 	queue       []entry
@@ -151,6 +156,26 @@ func WithErrorHandler(fn func(error)) Option {
 	return func(b *batcher) { b.onError = fn }
 }
 
+// WithScope sets the stats scope of the metrics of the collector, prefixed
+// with tracing_batch and labelled by collector, see WithName: the
+// exported_spans_total and dropped_spans_total counters, the latter labelled
+// by reason (queue_full, export_failed or closed), the queued_spans gauge, and
+// the export_total counter, labelled by status, and export_duration_seconds
+// histogram of the calls to the BatchCollector.
+//
+// They are registered in the root scope of s, without its namespace and tags,
+// to have the same names in every application. Default is stats.NoopScope.
+func WithScope(s stats.Scope) Option {
+	return func(b *batcher) { b.scope = s }
+}
+
+// WithName sets the collector label of the metrics. The collectors of an
+// application must have different names, otherwise they overwrite the
+// queued_spans gauge of each other. Default is "default".
+func WithName(n string) Option {
+	return func(b *batcher) { b.name = n }
+}
+
 // WrapBatchCollector returns a collector queueing the spans and exporting
 // them to bc in batches, see Policy.
 //
@@ -163,9 +188,11 @@ func WrapBatchCollector(bc BatchCollector, opts ...Option) collector.Collector {
 		onError: func(err error) {
 			log.Printf("tracing: batch collector: %v", err)
 		},
-		wake: make(chan struct{}, 1),
-		stop: make(chan struct{}),
-		done: make(chan struct{}),
+		scope: stats.NoopScope,
+		name:  "default",
+		wake:  make(chan struct{}, 1),
+		stop:  make(chan struct{}),
+		done:  make(chan struct{}),
 	}
 
 	for _, opt := range opts {
@@ -173,6 +200,14 @@ func WrapBatchCollector(bc BatchCollector, opts ...Option) collector.Collector {
 	}
 
 	b.policy = b.policy.withDefaults()
+
+	scope := b.scope.RootScope().Scope(
+		"tracing_batch",
+		map[string]string{"collector": b.name},
+	)
+
+	b.metrics = newQueueMetrics(scope)
+	b.bc = instrumentCollector(b.bc, scope)
 
 	go b.run()
 
@@ -193,6 +228,8 @@ func (b *batcher) Collect(s record.Span) {
 	if b.closed {
 		b.mu.Unlock()
 
+		b.metrics.closed.Inc()
+
 		return
 	}
 
@@ -201,6 +238,8 @@ func (b *batcher) Collect(s record.Span) {
 
 		b.mu.Unlock()
 
+		b.metrics.full.Inc()
+
 		return
 	}
 
@@ -208,6 +247,7 @@ func (b *batcher) Collect(s record.Span) {
 
 	b.queue = append(b.queue, e)
 	b.queuedBytes += e.size
+	b.metrics.queued.Update(int64(len(b.queue)))
 
 	wake := first || b.full()
 
@@ -345,6 +385,7 @@ func (b *batcher) take(all bool) []record.Span {
 
 	b.queue = slices.Delete(b.queue, 0, n)
 	b.queuedBytes -= bytes
+	b.metrics.queued.Update(int64(len(b.queue)))
 
 	return batch
 }
