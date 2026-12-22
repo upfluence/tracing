@@ -129,10 +129,31 @@ ctx, span := tracer.Start(ctx, "crm.forwarder.flush", tracing.WithKind(record.Ki
 | `sampler.Ratio(f)` | Samples a fraction of the traces, decided only by the trace ID so every service takes the same decision. Ignores the parent. |
 | `sampler.ParentBased(root, opts...)` | Follows the parent decision, delegates to `root` for root spans. Each of the four parent cases can be overridden. |
 | `sampler.EntryPoint(s, opts...)` | Drops the root spans that are not entry points, i.e. not of the kinds given by `WithEntryPointKinds` (server and consumer by default). Delegates to `s` for the others. |
+| `stats.NewSampler(s, scope)` | From `sampler/stats`. Counts the decisions of `s`, see [Metrics](#metrics). |
 
 A sampler returns one of three decisions: `Drop`, `RecordOnly` (recorded, but
 the sampled flag is not set for downstream services) or `RecordAndSample`.
 Dropped spans still carry a span context so propagation works.
+
+## Metrics
+
+The metrics are recorded in a `upfluence/stats` scope by wrapping the sampler
+given to the tracer:
+
+```go
+tracer := tracing.NewTracer(
+	tracing.WithSampler(samplerstats.NewSampler(tracing.DefaultSampler, scope)),
+	tracing.WithCollector(c),
+)
+```
+
+| Metric | Recorded by | Description |
+|---|---|---|
+| `tracing_sampling_decisions_total{decision,parent,kind}` | `sampler/stats` | Spans started, dropped ones included. `decision` is `drop`, `record_only` or `record_and_sample`, `parent` is `none`, `local` or `remote`. |
+
+To get the sampling rate of the traces started by a service, only look at the
+`server` and `consumer` spans whose `parent` is `none`: the default sampler
+drops the other root spans.
 
 ## Propagation
 
@@ -352,6 +373,7 @@ assert.Equal(t, []record.Span{{ /* ... */ }}, c.Spans())
 | `collector/log` | Writes the spans to a `log.Logger`, for development |
 | `collector/multi` | Fan-out to several collectors |
 | `sampler` | Sampling strategies |
+| `sampler/stats` | Counts the decisions of a sampler |
 | `baggage` | W3C baggage |
 | `propagation` | `Propagator`, `Carrier`, `MapCarrier`, `Composite` |
 | `propagation/tracecontext` | W3C `traceparent` and `tracestate` |

@@ -2,7 +2,11 @@
 // and sampled when it starts.
 package sampler
 
-import "github.com/upfluence/tracing/record"
+import (
+	"strconv"
+
+	"github.com/upfluence/tracing/record"
+)
 
 // Decision is the outcome of a sampler.
 type Decision uint8
@@ -27,6 +31,20 @@ func (d Decision) IsRecording() bool { return d != Drop }
 
 // IsSampled reports whether the sampled flag has to be set.
 func (d Decision) IsSampled() bool { return d == RecordAndSample }
+
+// String returns the name of the decision.
+func (d Decision) String() string {
+	switch d {
+	case Drop:
+		return "drop"
+	case RecordOnly:
+		return "record_only"
+	case RecordAndSample:
+		return "record_and_sample"
+	}
+
+	return "Decision(" + strconv.Itoa(int(d)) + ")"
+}
 
 // Parameters holds the information available to a sampler when a span
 // starts.
