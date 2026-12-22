@@ -138,18 +138,19 @@ Dropped spans still carry a span context so propagation works.
 ## Metrics
 
 The metrics are recorded in a `upfluence/stats` scope by wrapping the sampler
-given to the tracer:
+and the collector given to the tracer:
 
 ```go
 tracer := tracing.NewTracer(
 	tracing.WithSampler(samplerstats.NewSampler(tracing.DefaultSampler, scope)),
-	tracing.WithCollector(c),
+	tracing.WithCollector(collectorstats.NewCollector(c, scope)),
 )
 ```
 
 | Metric | Recorded by | Description |
 |---|---|---|
 | `tracing_sampling_decisions_total{decision,parent,kind}` | `sampler/stats` | Spans started, dropped ones included. `decision` is `drop`, `record_only` or `record_and_sample`, `parent` is `none`, `local` or `remote`. |
+| `tracing_spans_collected_total` | `collector/stats` | Finished spans handed to the collector. |
 
 To get the sampling rate of the traces started by a service, only look at the
 `server` and `consumer` spans whose `parent` is `none`: the default sampler
@@ -372,6 +373,7 @@ assert.Equal(t, []record.Span{{ /* ... */ }}, c.Spans())
 | `collector/batch` | Queues spans and exports them in batches to a `BatchCollector` |
 | `collector/log` | Writes the spans to a `log.Logger`, for development |
 | `collector/multi` | Fan-out to several collectors |
+| `collector/stats` | Counts the spans handed to a collector |
 | `sampler` | Sampling strategies |
 | `sampler/stats` | Counts the decisions of a sampler |
 | `baggage` | W3C baggage |
