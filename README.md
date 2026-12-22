@@ -170,6 +170,10 @@ srv := &http.Server{
 }
 ```
 
+`WithTraceIDHeader("X-Trace-Id")` returns the ID of the traces started by the
+handler, sampled or not, in a response header, so that the clients can report
+it. The callers sending a trace context already know it and don't get it.
+
 Client: `NewTransport` starts a client span, a child of the span in the
 request context, and injects the trace context and the baggage in the
 request headers. The request given to the transport is not modified.

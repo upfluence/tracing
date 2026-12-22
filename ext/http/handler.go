@@ -45,12 +45,17 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 
+	ctx := h.cfg.propagator.Extract(r.Context(), HeaderCarrier(r.Header))
+	parent := tracing.SpanContextFromContext(ctx)
+
 	ctx, span := h.tracer.Start(
-		h.cfg.propagator.Extract(r.Context(), HeaderCarrier(r.Header)),
+		ctx,
 		h.cfg.spanName(r),
 		tracing.WithKind(record.KindServer),
 		tracing.WithAttributes(requestAttributes(r, scheme, r.Host)...),
 	)
+
+	h.returnTraceID(w, parent, span.Context())
 
 	var (
 		sw = &statusWriter{ResponseWriter: w}
@@ -62,6 +67,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.next.ServeHTTP(sw, sr)
 
 	h.finish(span, sr, sw.statusCode())
+}
+
+func (h *handler) returnTraceID(w http.ResponseWriter, parent, sc record.SpanContext) {
+	if h.cfg.traceIDHeader == "" || parent.IsValid() || !sc.IsValid() {
+		return
+	}
+
+	w.Header().Set(h.cfg.traceIDHeader, sc.TraceID.String())
 }
 
 func (h *handler) finish(span tracing.Span, r *http.Request, code int) {

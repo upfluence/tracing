@@ -11,6 +11,7 @@ import (
 	"github.com/upfluence/tracing"
 	"github.com/upfluence/tracing/baggage"
 	"github.com/upfluence/tracing/record"
+	"github.com/upfluence/tracing/sampler"
 	"github.com/upfluence/tracing/tracingtest"
 )
 
@@ -251,4 +252,91 @@ func TestHandlerPropagation(t *testing.T) {
 	)
 	assert.Equal(t, span.SpanContext, gotSpan)
 	assert.Equal(t, baggage.Member{Key: "tenant", Value: "acme"}, gotTnt)
+}
+
+func TestHandlerTraceIDHeader(t *testing.T) {
+	const (
+		header = "X-Trace-Id"
+		parent = "00-0000000000000000000000000000000a-000000000000000b-00"
+	)
+
+	var (
+		opts = []Option{WithTraceIDHeader(header)}
+
+		newTracer = func(s sampler.Sampler) tracing.Tracer {
+			return tracing.NewTracer(
+				tracing.WithCollector(tracingtest.NewCollector()),
+				tracing.WithIDGenerator(tracingtest.NewIDGenerator()),
+				tracing.WithSampler(s),
+			)
+		}
+	)
+
+	for _, tt := range []struct {
+		name            string
+		haveTracer      tracing.Tracer
+		haveOpts        []Option
+		haveTraceparent string
+		want            http.Header
+	}{
+		{
+			name:       "new trace",
+			haveTracer: newTracer(sampler.AlwaysOn),
+			haveOpts:   opts,
+			want:       http.Header{header: {tracingtest.TraceID(1).String()}},
+		},
+		{
+			name:       "not sampled",
+			haveTracer: newTracer(sampler.AlwaysOff),
+			haveOpts:   opts,
+			want:       http.Header{header: {tracingtest.TraceID(1).String()}},
+		},
+		{
+			name:            "invalid parent",
+			haveTracer:      newTracer(sampler.AlwaysOn),
+			haveOpts:        opts,
+			haveTraceparent: "invalid",
+			want:            http.Header{header: {tracingtest.TraceID(1).String()}},
+		},
+		{
+			name:            "remote parent",
+			haveTracer:      newTracer(sampler.AlwaysOn),
+			haveOpts:        opts,
+			haveTraceparent: parent,
+			want:            http.Header{},
+		},
+		{
+			name:       "noop tracer",
+			haveTracer: tracing.NoopTracer,
+			haveOpts:   opts,
+			want:       http.Header{},
+		},
+		{
+			name:       "disabled by default",
+			haveTracer: newTracer(sampler.AlwaysOn),
+			want:       http.Header{},
+		},
+		{
+			name:       "filtered",
+			haveTracer: newTracer(sampler.AlwaysOn),
+			haveOpts: append(
+				[]Option{WithFilter(func(*http.Request) bool { return false })},
+				opts...,
+			),
+			want: http.Header{},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var (
+				rec = httptest.NewRecorder()
+				req = httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
+			)
+
+			req.Header.Set("traceparent", tt.haveTraceparent)
+
+			NewHandler(status(http.StatusOK), tt.haveTracer, tt.haveOpts...).ServeHTTP(rec, req)
+
+			assert.Equal(t, tt.want, rec.Header())
+		})
+	}
 }

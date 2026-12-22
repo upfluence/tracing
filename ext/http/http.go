@@ -35,6 +35,8 @@ type config struct {
 	propagator propagation.Propagator
 	nameFn     func(*http.Request) string
 	filter     func(*http.Request) bool
+
+	traceIDHeader string
 }
 
 // Option configures a Transport or a Handler.
@@ -70,6 +72,15 @@ func WithSpanNameFormatter(fn func(*http.Request) string) Option {
 // as is.
 func WithFilter(fn func(*http.Request) bool) Option {
 	return func(cfg *config) { cfg.filter = fn }
+}
+
+// WithTraceIDHeader makes a Handler return the ID of the traces it starts,
+// sampled or not, in the given response header, so that the clients can
+// report it. It is not returned to the callers sending a trace context, which
+// already know it. Default is an empty name, which disables it. It has no
+// effect on a Transport.
+func WithTraceIDHeader(name string) Option {
+	return func(cfg *config) { cfg.traceIDHeader = name }
 }
 
 func (cfg config) skip(r *http.Request) bool {
