@@ -75,6 +75,7 @@ children of `span`.
 | `WithResource(attrs...)` | Describes the producer, e.g. `service.name`. Set as `Span.Resource`. |
 | `WithIDGenerator(g)` | Default is random. |
 | `WithClock(c)` | Default is `time.Now`. |
+| `WithStatsScope(s)` | Measures the sampler and the collector, see [Metrics](#metrics). By default nothing is measured. |
 
 Child tracers work like `stats.Scope.Scope`: the name is appended with a dot
 and the attributes are added to every span they create.
@@ -137,16 +138,21 @@ Dropped spans still carry a span context so propagation works.
 
 ## Metrics
 
-The metrics are recorded in a `upfluence/stats` scope by wrapping the sampler
-and the collector given to the tracer, and with the `WithScope` option of the
-batch collectors:
+The metrics are recorded in the `upfluence/stats` scope given to the tracer and
+to the batch collectors:
 
 ```go
 tracer := tracing.NewTracer(
-	tracing.WithSampler(samplerstats.NewSampler(tracing.DefaultSampler, scope)),
-	tracing.WithCollector(collectorstats.NewCollector(c, scope)),
+	tracing.WithCollector(batch.WrapBatchCollector(exporter, batch.WithScope(scope))),
+	tracing.WithStatsScope(scope),
 )
 ```
+
+`WithStatsScope` wraps the sampler and the collector of the tracer with
+`stats.NewSampler` of `sampler/stats` and `stats.NewCollector` of
+`collector/stats`. Use these to measure only one of them, or one collector of
+several, but not together with `WithStatsScope`: the spans would be counted
+twice.
 
 | Metric | Recorded by | Description |
 |---|---|---|

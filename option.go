@@ -3,6 +3,8 @@ package tracing
 import (
 	"time"
 
+	"github.com/upfluence/stats"
+
 	"github.com/upfluence/tracing/collector"
 	"github.com/upfluence/tracing/record"
 	"github.com/upfluence/tracing/sampler"
@@ -14,6 +16,7 @@ type config struct {
 	resource  []record.Attribute
 	idGen     IDGenerator
 	clock     Clock
+	stats     stats.Scope
 }
 
 // TracerOption configures a Tracer.
@@ -48,6 +51,14 @@ func WithIDGenerator(g IDGenerator) TracerOption {
 // WithClock sets the clock used to timestamp spans and events.
 func WithClock(c Clock) TracerOption {
 	return func(cfg *config) { cfg.clock = c }
+}
+
+// WithStatsScope measures the tracer in the root scope of the scope: its
+// sampler and its collector are wrapped by the ones of the sampler/stats and
+// collector/stats packages, whatever the order of the options. Do not also
+// wrap them, the spans would be counted twice. By default nothing is measured.
+func WithStatsScope(s stats.Scope) TracerOption {
+	return func(cfg *config) { cfg.stats = s }
 }
 
 type spanOptions struct {

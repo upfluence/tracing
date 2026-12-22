@@ -5,8 +5,10 @@ import (
 	"slices"
 	"strings"
 
+	collectorstats "github.com/upfluence/tracing/collector/stats"
 	"github.com/upfluence/tracing/record"
 	"github.com/upfluence/tracing/sampler"
+	samplerstats "github.com/upfluence/tracing/sampler/stats"
 )
 
 // Tracer creates spans.
@@ -67,6 +69,11 @@ func NewTracer(opts ...TracerOption) Tracer {
 
 	if cfg.collector == nil {
 		return NoopTracer
+	}
+
+	if cfg.stats != nil {
+		cfg.sampler = samplerstats.NewSampler(cfg.sampler, cfg.stats)
+		cfg.collector = collectorstats.NewCollector(cfg.collector, cfg.stats)
 	}
 
 	return &tracer{cfg: &cfg}
