@@ -175,24 +175,36 @@ func Error(k string, err error) Attribute {
 
 // Any returns an attribute built from the dynamic type of v. Integers,
 // floats, bools and strings keep their type, errors and fmt.Stringer are
-// converted with their Error and String methods and any other value is
-// formatted with fmt.Sprint.
+// converted with their Error and String methods, other pointers are
+// dereferenced and any other value is formatted with fmt.Sprint. The
+// attribute is invalid, hence dropped by the spans, if v is nil or a nil
+// pointer.
 func Any(k string, v any) Attribute {
+	rv := reflect.ValueOf(v)
+
+	if !rv.IsValid() || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
+		return Attribute{Key: k}
+	}
+
 	switch vv := v.(type) {
 	case string:
 		return String(k, vv)
 	case bool:
 		return Bool(k, vv)
 	case int, int8, int16, int32, int64:
-		return Int64(k, reflect.ValueOf(vv).Int())
+		return Int64(k, rv.Int())
 	case uint, uint8, uint16, uint32, uint64, uintptr:
-		return uint64Attribute(k, reflect.ValueOf(vv).Uint())
+		return uint64Attribute(k, rv.Uint())
 	case float32, float64:
-		return Float64(k, reflect.ValueOf(vv).Float())
+		return Float64(k, rv.Float())
 	case error:
 		return Error(k, vv)
 	case fmt.Stringer:
 		return Stringer(k, vv)
+	}
+
+	if rv.Kind() == reflect.Pointer {
+		return Any(k, rv.Elem().Interface())
 	}
 
 	return String(k, fmt.Sprint(v))

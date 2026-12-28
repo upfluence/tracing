@@ -18,6 +18,12 @@ type unknown struct {
 }
 
 func TestAny(t *testing.T) {
+	var (
+		str    = "bar"
+		strPtr = &str
+		num    = int64(42)
+	)
+
 	type values struct {
 		Type    ValueType
 		Bool    bool
@@ -124,9 +130,46 @@ func TestAny(t *testing.T) {
 			wantValues: values{Type: TypeString, String: "{bar}", Text: "{bar}"},
 		},
 		{
-			name:       "nil",
-			want:       String("foo", "<nil>"),
-			wantValues: values{Type: TypeString, String: "<nil>", Text: "<nil>"},
+			name:       "string pointer",
+			have:       strPtr,
+			want:       String("foo", "bar"),
+			wantValues: values{Type: TypeString, String: "bar", Text: "bar"},
+		},
+		{
+			name:       "pointer to a pointer",
+			have:       &strPtr,
+			want:       String("foo", "bar"),
+			wantValues: values{Type: TypeString, String: "bar", Text: "bar"},
+		},
+		{
+			name:       "int64 pointer",
+			have:       &num,
+			want:       Int64("foo", 42),
+			wantValues: values{Type: TypeInt64, Int64: 42, Text: "42"},
+		},
+		{
+			name: "stringer pointer",
+			have: &stringer{},
+			want: String("foo", "stringer"),
+			wantValues: values{
+				Type:   TypeString,
+				String: "stringer",
+				Text:   "stringer",
+			},
+		},
+		{
+			name: "nil",
+			want: Attribute{Key: "foo"},
+		},
+		{
+			name: "nil pointer",
+			have: (*string)(nil),
+			want: Attribute{Key: "foo"},
+		},
+		{
+			name: "nil stringer pointer",
+			have: (*stringer)(nil),
+			want: Attribute{Key: "foo"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

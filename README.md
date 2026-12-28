@@ -104,7 +104,8 @@ concurrent use.
 
 Attributes hold a bool, int64, float64 or string. `record.Any` picks the type
 from the value, and falls back to its `Error()`, `String()` or `fmt.Sprint`
-representation.
+representation. Pointers are dereferenced, and the attributes built from a nil
+value are dropped.
 
 ## Sampling
 
